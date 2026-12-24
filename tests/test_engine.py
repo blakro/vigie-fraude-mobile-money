@@ -1,3 +1,6 @@
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 
 from vigie.config import FraudConfig
@@ -49,3 +52,22 @@ def test_every_alert_has_a_reason(small):
     alerts = scored[scored.decision != "ACCEPTER"]
     assert len(alerts) > 0
     assert (alerts.reasons.str.len() > 0).all()
+
+
+def test_simultaneous_requests_are_safe():
+    """L'API traite plusieurs demandes à la fois : aucune ne doit échouer ni se perdre."""
+    engine = FraudEngine()
+
+    def one(i):
+        engine.score({"timestamp": 1.78e9 + i / 100, "txn_type": "TRANSFERT", "account_id": f"C{i % 3}",
+                      "counterparty_id": f"C{(i + 1) % 3}", "amount": 1000 + i, "balance_before": 1e6,
+                      "device_id": f"d{i % 50}", "region": "Dakar"})
+
+    interval = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)  # force les changements de fil d'exécution pour révéler les conflits
+    try:
+        with ThreadPoolExecutor(8) as pool:
+            list(pool.map(one, range(1500)))
+    finally:
+        sys.setswitchinterval(interval)
+    assert engine.stats["total"] == 1500

@@ -242,6 +242,8 @@ class FeatureStore:
 
     # ------------------------------------------------------------ mise à jour
     def update(self, tx: dict):
+        """Ajoute l'opération à l'historique, selon son statut final :
+        `REUSSIE`, `ECHOUEE` (solde, plafond) ou `BLOQUEE` (refusée par le moteur)."""
         now = to_seconds(tx["timestamp"])
         acc_id, cp_id = tx["account_id"], tx["counterparty_id"]
         t_type, amount = tx["txn_type"], float(tx["amount"])
@@ -250,6 +252,9 @@ class FeatureStore:
         had_history = st.n_tx > 0
 
         st.recent.append((now, t_type, amount, ok))
+        if tx.get("status") == "BLOQUEE":
+            st.failed.append(now)  # tentative comptée, mais rien n'est appris de l'appareil ni du bénéficiaire
+            return
         st.n_tx += 1
         dev = tx.get("device_id")
         if dev:

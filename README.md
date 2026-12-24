@@ -2,7 +2,7 @@
 
 Moteur de détection de fraude **explicable** pour un portefeuille mobile money au Sénégal :
 17 contrôles métier, un modèle de gradient boosting et une décision combinée
-(**ACCEPTER**, **REVUE** ou **BLOQUER**), avec une API de scoring, un tableau de bord et 39 tests.
+(**ACCEPTER**, **REVUE** ou **BLOQUER**), avec une API de scoring, un tableau de bord et 43 tests.
 
 Le moteur tourne sur 60 jours de transactions **synthétiques** d'un opérateur **fictif**,
 **Doxal Money**.
@@ -98,6 +98,9 @@ Opération (avant exécution) ou événement de sécurité (PIN, nouvel appareil
   atteint **20 %**, soit une chance sur cinq d'être une fraude. Ce seuil est fixé à l'avance : un seuil
   optimisé sur une période de validation s'est révélé instable, car les fraudes récentes n'y sont pas
   encore signalées.
+- **Réessayer ne sert à rien** : une opération bloquée n'a pas lieu, donc elle n'apprend rien au moteur. Le
+  téléphone et le bénéficiaire du fraudeur restent « inconnus », même après plusieurs essais ; les essais,
+  eux, comptent comme des échecs répétés.
 - Chaque décision liste ses raisons, par exemple : *« appareil jamais vu sur ce compte ; PIN réinitialisé
   il y a 0,1 h ; l'opération vide 99 % du solde »*.
 
@@ -115,7 +118,7 @@ python run_pipeline.py
 - `python run_pipeline.py` simule, entraîne, score et évalue (environ 2 min).
 - `streamlit run dashboard\app.py` ouvre le tableau de bord.
 - `uvicorn api.app:app --reload` lance l'API sur http://127.0.0.1:8000/docs.
-- `python -m pytest -q` lance les 39 tests.
+- `python -m pytest -q` lance les 43 tests.
 
 Dans PowerShell, l'activation se fait avec `.venv\Scripts\Activate.ps1`. Si Windows refuse d'exécuter le
 script, utiliser l'invite de commandes. Sous Linux ou macOS : `source .venv/bin/activate`.
@@ -162,6 +165,8 @@ Réponse du dernier appel (extrait) :
 
 Autres routes : `GET /health` et `GET /metrics` (décisions et latence moyenne).
 Avec `VIGIE_WARM_START=1`, l'API recharge l'historique simulé au démarrage.
+Plusieurs demandes peuvent arriver en même temps : elles sont traitées une par une, sans mélanger les
+historiques (test dédié). Pour rejouer des opérations passées, ajoutez leur statut réel (`"status"`).
 
 ## Tableau de bord
 
@@ -187,7 +192,7 @@ vigie/
   reporting.py          fiche modèle
 api/app.py              API FastAPI
 dashboard/app.py        tableau de bord Streamlit
-tests/                  39 tests (pytest), dont la cohérence du grand livre
+tests/                  43 tests (pytest), dont la cohérence du grand livre
 docs/                   hypothèses de simulation et typologie des fraudes
 run_pipeline.py         pipeline complet
 ```
@@ -212,6 +217,8 @@ est versionné : [data/echantillon_transactions.csv](data/echantillon_transactio
 
 - Données simulées : à valider sur des données réelles anonymisées.
 - Évaluation en **mode observation** : en production, un blocage arrêterait la suite d'une attaque.
+- Une opération envoyée en **REVUE** est comptée comme exécutée : le moteur ne reçoit pas encore la réponse
+  de l'analyste.
 - Pas de signal téléphonique (appel reçu juste avant un envoi), pourtant le meilleur indice contre
   l'ingénierie sociale.
 - Les fraudes récentes ne sont pas encore signalées : mesurée sur des données récentes, la précision d'un

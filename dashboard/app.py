@@ -76,7 +76,7 @@ with st.sidebar:
     st.header("Filtres")
     periode = st.radio("Période", ["Test (20 derniers jours)", "Tout"], index=0)
     data = scored[scored.timestamp >= cut] if periode.startswith("Test") else scored
-    types = st.multiselect("Types d'opération", TXN_TYPES, default=TXN_TYPES)
+    types = st.multiselect("Types d'opération", TXN_TYPES, default=TXN_TYPES, placeholder="Tous") or TXN_TYPES
     data = data[data.txn_type.isin(types)]
 
 tabs = st.tabs(["Vue d'ensemble", "Performance", "Cas et préjudice", "File d'alertes", "Réseau de mules",

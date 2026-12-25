@@ -45,8 +45,9 @@ class Transaction(BaseModel):
     balance_before: float | None = Field(None, description="Solde du compte avant l'opération (FCFA)")
     device_id: str | None = None
     region: str | None = None
-    status: Literal["REUSSIE", "ECHOUEE"] = Field(
-        "REUSSIE", description="Statut final, s'il est déjà connu ; sert seulement à mettre l'historique à jour")
+    status: Literal["REUSSIE", "ECHOUEE"] | None = Field(
+        None, description="Statut final, s'il est déjà connu (rejeu d'historique). Sans statut, l'opération est "
+                          "supposée exécutée, sauf si le moteur la bloque.")
 
     model_config = {"json_schema_extra": {"example": {
         "txn_id": "DX260830.000142", "timestamp": "2026-08-30T02:14:00", "txn_type": "TRANSFERT",

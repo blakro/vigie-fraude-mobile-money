@@ -1,9 +1,10 @@
 """Moteur de scoring : feature store + contrôles + modèle ML + décision."""
 from __future__ import annotations
 
+import threading
 import time
-from dataclasses import replace
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 import joblib
@@ -11,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from vigie.config import FraudConfig
-from vigie.engine.aggregator import Decision, decide
+from vigie.engine.aggregator import BLOQUER, Decision, decide
 from vigie.engine.checks import run_checks
 from vigie.features.store import FeatureStore, to_seconds
 
@@ -25,6 +26,8 @@ class FraudEngine:
         self.feature_names = feature_names or FeatureStore.FEATURE_NAMES
         self.stats = Counter()
         self.latency_ms_total = 0.0
+        # L'API traite plusieurs demandes à la fois : une seule lit et modifie l'historique à un instant donné.
+        self._lock = threading.Lock()
 
     @classmethod
     def from_artifacts(cls, model_path: str | Path, cfg: FraudConfig | None = None,
@@ -42,19 +45,28 @@ class FraudEngine:
         return float(self.model.predict_proba(x)[0, 1])
 
     def score(self, tx: dict, update: bool = True) -> tuple[dict, Decision]:
+        """Score une opération, puis l'ajoute à l'historique.
+
+        Si son statut final n'est pas connu (cas de l'API, appelée avant l'exécution), une opération
+        bloquée est enregistrée comme `BLOQUEE` : elle n'aura pas lieu, et ne doit donc pas rendre
+        « habituels » l'appareil ou le bénéficiaire d'un fraudeur qui réessaie.
+        """
         t0 = time.perf_counter()
-        features = self.store.compute(tx)
-        signals = run_checks(features, tx["txn_type"], self.cfg)
-        decision = decide(signals, self._ml_proba(features), self.cfg)
-        if update:
-            self.store.update(tx)
-        self.stats[decision.decision] += 1
-        self.stats["total"] += 1
-        self.latency_ms_total += (time.perf_counter() - t0) * 1000
+        with self._lock:
+            features = self.store.compute(tx)
+            signals = run_checks(features, tx["txn_type"], self.cfg)
+            decision = decide(signals, self._ml_proba(features), self.cfg)
+            if update:
+                status = tx.get("status") or ("BLOQUEE" if decision.decision == BLOQUER else "REUSSIE")
+                self.store.update({**tx, "status": status})
+            self.stats[decision.decision] += 1
+            self.stats["total"] += 1
+            self.latency_ms_total += (time.perf_counter() - t0) * 1000
         return features, decision
 
     def apply_event(self, ev: dict):
-        self.store.apply_event(ev)
+        with self._lock:
+            self.store.apply_event(ev)
 
 
 def replay(transactions: pd.DataFrame, events: pd.DataFrame, store: FeatureStore,
